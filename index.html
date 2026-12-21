@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b18">
+<title>VANTA — Neon Runner</title>
+<style>
+:root{color-scheme:dark;--mint:#65f4d5;--blue:#86aaff;--pink:#ff638f}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:14px;background:radial-gradient(ellipse at 50% -20%,#28396a,#11172d 42%,#080b18 82%);font-family:system-ui,Segoe UI,sans-serif;color:#f4f7ff;display:grid;place-items:center}
+.app{width:min(100%,980px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:10px}.mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(140deg,var(--mint),var(--blue));display:grid;place-items:center;color:#07111c;font-weight:1000;font-size:22px}
+.eyebrow{font-size:10px;letter-spacing:3px;color:#9ba9c7;font-weight:800}h1{font-size:clamp(24px,5vw,35px);letter-spacing:4px;margin:0}h1 span{color:var(--mint)}
+.hud{display:flex;gap:6px}.stat{background:#101a32;border:1px solid #293653;border-radius:12px;padding:6px 10px;min-width:62px;text-align:center}.stat small{display:block;color:#9ba9c7;font-size:9px;letter-spacing:1px}.stat b{font-size:18px;font-variant-numeric:tabular-nums}
+.game-shell{position:relative;border:1px solid #3c4d73;border-radius:20px;overflow:hidden;background:#080e20;box-shadow:0 24px 70px #0009}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:18px;background:#070b19eF;backdrop-filter:blur(8px);z-index:2}
+.panel{max-width:470px}.kicker{color:var(--mint);font-size:11px;font-weight:900;letter-spacing:4px}
+.panel h2{font-size:clamp(34px,7vw,55px);line-height:.98;margin:13px 0}.panel h2 em{font-style:normal;color:var(--mint)}
+.panel p{font-size:14px;color:#b5c2df;line-height:1.55}
+.primary{border:0;border-radius:13px;padding:14px 28px;margin-top:8px;background:linear-gradient(110deg,var(--mint),#8bb0ff);color:#06111d;font-weight:950;letter-spacing:1px;cursor:pointer;touch-action:manipulation;min-height:48px}
+.hint{font-size:11px;color:#9eacc9;margin-top:13px}
+.bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:11px;color:#9ba9c7;font-size:11px}
+.controls{display:flex;gap:7px}.ctl{width:52px;height:46px;border:1px solid #405276;background:#15213e;color:white;border-radius:12px;font-size:20px;touch-action:none}.ctl:active{background:#304b75}
+.pill{border:1px solid #293653;padding:5px 8px;border-radius:8px;background:#10182d;color:#c5d1e9}.bottom strong{color:var(--mint)}
+@media(min-width:700px){.mobile-controls{display:none}}
+@media(max-width:560px){body{padding:9px}.stat{min-width:52px;padding:5px}.stat b{font-size:15px}.mark{width:36px;height:36px}.bottom{justify-content:center;flex-wrap:wrap}.desktop-tip{display:none}.overlay{padding:10px}.panel h2{font-size:clamp(29px,7vw,40px);margin:9px 0}.panel p{font-size:12px;line-height:1.4;margin:8px 0}.hint{font-size:10px}}
+</style>
+</head>
+<body>
+<main class="app">
+<header>
+  <div class="brand"><div class="mark">V</div><div><div class="eyebrow">NEON ARCADE / 002</div><h1>VANTA<span>.</span></h1></div></div>
+  <div class="hud">
+    <div class="stat"><small>SCORE</small><b id="score">0000</b></div>
+    <div class="stat"><small>BEST</small><b id="best">0000</b></div>
+    <div class="stat"><small>SHIELDS</small><b id="lives">3</b></div>
+  </div>
+</header>
+<section class="game-shell">
+  <canvas id="game" width="900" height="540" aria-label="Vanta neon runner game"></canvas>
+  <div class="overlay" id="overlay">
+    <div class="panel">
+      <div class="kicker">✦ SYSTEM ONLINE ✦</div>
+      <h2>RUN THE<br><em>NEON</em> GRID.</h2>
+      <p>Switch lanes, jump over blocks, slide under gates and collect energy shards. Stay alive as the grid gets faster.</p>
+      <button type="button" class="primary" id="mainBtn">START RUN</button>
+      <div class="hint">← → switch lanes · SPACE / ↑ jump · ↓ slide</div>
+    </div>
+  </div>
+</section>
+<div class="bottom">
+  <div class="desktop-tip">CONTROLS: <span class="pill">←</span> <span class="pill">→</span> <span class="pill">↑</span> <span class="pill">↓</span> or A / D / W / S</div>
+  <div class="mobile-controls controls">
+    <button class="ctl" data-action="left" aria-label="Move left">←</button>
+    <button class="ctl" data-action="jump" aria-label="Jump">↑</button>
+    <button class="ctl" data-action="slide" aria-label="Slide">↓</button>
+    <button class="ctl" data-action="right" aria-label="Move right">→</button>
+  </div>
+  <div>COLLECT <strong>◆ SHARDS</strong> · DODGE THE GRID</div>
+</div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const $ = id => document.getElementById(id);
+  const W = 900, H = 540, lanes = [270, 450, 630];
+  let mode = "menu", score = 0, best = 0, lives = 3, tick = 0;
+  let speed = 5, spawn = 0, objects = [], sparks = [], lastTime = 0, raf = 0;
+  const player = {lane:1, x:450, y:420, jump:0, vy:0, slide:0, flash:0};
+  let stars = Array.from({length:100}, () => ({x:Math.random()*W,y:Math.random()*H,s:.5+Math.random()*1.7}));
+  try { best = Number(localStorage.getItem("vantaBest002")) || 0; } catch (_) {}
+  $("best").textContent = String(best).padStart(4,"0");
+
+  function roundedRect(x,y,w,h,r) {
+    ctx.beginPath(); ctx.roundRect(x,y,w,h,r);
+  }
+  function updateHud() {
+    $("score").textContent = String(score).padStart(4,"0");
+    $("best").textContent = String(best).padStart(4,"0");
+    $("lives").textContent = lives;
+  }
+  function resetGame() {
+    score=0; lives=3; tick=0; speed=5; spawn=0; objects=[]; sparks=[];
+    Object.assign(player,{lane:1,x:450,jump:0,vy:0,slide:0,flash:0});
+    updateHud();
+  }
+  function startGame() {
+    cancelAnimationFrame(raf);
+    resetGame(); mode="play"; $("overlay").style.display="none";
+    lastTime=performance.now(); raf=requestAnimationFrame(loop);
+  }
+  function action(a) {
+    if (mode !== "play") return;
+    if (a==="left") player.lane=Math.max(0,player.lane-1);
+    if (a==="right") player.lane=Math.min(2,player.lane+1);
+    if (a==="jump" && player.jump===0 && player.slide<=0) { player.vy=-13; player.jump=1; }
+    if (a==="slide" && player.jump===0) player.slide=30;
+  }
+  function addObject() {
+    const lane=Math.floor(Math.random()*3), r=Math.random();
+    const type=r<.48?"shard":r<.74?"block":r<.90?"gate":"bar";
+    objects.push({lane,y:-55,type,hit:false,spin:Math.random()*6.28});
+  }
+  function burst(px,py,color,n=14) {
+    for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=1+Math.random()*4;sparks.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:30,color});}
+  }
+  function drawBackground(dt) {
+    const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#121d3c");g.addColorStop(1,"#080c1c");
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    for(const s of stars){s.y+=(mode==="play"?speed*.45:1)*s.s*dt;if(s.y>H){s.y=0;s.x=Math.random()*W;}ctx.globalAlpha=.2+s.s*.25;ctx.fillStyle="#d9edff";ctx.fillRect(s.x,s.y,s.s*1.2,s.s*1.2);}
+    ctx.globalAlpha=1;
+    ctx.fillStyle="#101a32";ctx.beginPath();ctx.moveTo(165,0);ctx.lineTo(735,0);ctx.lineTo(835,H);ctx.lineTo(65,H);ctx.closePath();ctx.fill();
+    for(const xx of lanes){ctx.strokeStyle="#65f4d51a";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(xx,0);ctx.lineTo(xx,H);ctx.stroke();}
+    ctx.strokeStyle="#6e85b333";ctx.lineWidth=2;
+    for(let y=(tick*speed*.8)%70-70;y<H;y+=70){ctx.beginPath();ctx.moveTo(170,y);ctx.lineTo(730,y);ctx.stroke();}
+    ctx.strokeStyle="#33456d";ctx.lineWidth=3;ctx.stroke();
+  }
+  function drawPlayer() {
+    const py=player.y-player.jump,h=player.slide>0?24:48,w=player.slide>0?48:32;
+    ctx.save();ctx.translate(player.x,py);ctx.shadowBlur=24;ctx.shadowColor="#65f4d5";
+    ctx.fillStyle=player.flash>0?"#fff":"#65f4d5";roundedRect(-w/2,-h/2,w,h,10);ctx.fill();
+    ctx.fillStyle="#172a42";ctx.fillRect(-w*.25,-h*.18,w*.5,5);
+    ctx.fillStyle="#eaffff";ctx.fillRect(-w*.18,h*.08,w*.36,4);ctx.restore();
+    if(player.flash>0)player.flash--;
+  }
+  function drawObject(o) {
+    ctx.save();ctx.translate(lanes[o.lane],o.y);
+    if(o.type==="shard"){ctx.rotate(o.spin);ctx.shadowBlur=25;ctx.shadowColor="#65f4d5";ctx.fillStyle="#65f4d5";ctx.beginPath();ctx.moveTo(0,-17);ctx.lineTo(12,0);ctx.lineTo(0,17);ctx.lineTo(-12,0);ctx.closePath();ctx.fill();}
+    else if(o.type==="block"){ctx.shadowBlur=18;ctx.shadowColor="#ff638f";ctx.fillStyle="#ff638f";roundedRect(-30,-24,60,48,8);ctx.fill();ctx.strokeStyle="#ffd5e0";ctx.strokeRect(-21,-15,42,30);}
+    else if(o.type==="gate"){ctx.shadowBlur=17;ctx.shadowColor="#ff638f";ctx.fillStyle="#ff638f";ctx.fillRect(-48,-8,96,16);ctx.fillStyle="#ffd2df";ctx.fillRect(-48,-8,96,3);}
+    else {ctx.shadowBlur=16;ctx.shadowColor="#ff638f";ctx.fillStyle="#ff638f";roundedRect(-38,-38,76,76,8);ctx.fill();ctx.clearRect(-26,-26,52,52);ctx.fillStyle="#ff638f";ctx.fillRect(-38,-38,12,76);ctx.fillRect(26,-38,12,76);}
+    ctx.restore();
+  }
+  function endGame() {
+    mode="over";
+    if(score>best){best=score;try{localStorage.setItem("vantaBest002",String(best));}catch(_){}}
+    updateHud();
+    $("overlay").innerHTML='<div class="panel"><div class="kicker">✦ RUN ENDED ✦</div><h2>GRID<br><em>MASTER.</em></h2><p>Your run scored <b>'+score+'</b> points. Best score: '+best+'. Ready for another run?</p><button type="button" class="primary" id="mainBtn">RESTART RUN</button><div class="hint">Tip: watch the lane ahead and switch early.</div></div>';
+    $("overlay").style.display="grid";
+    $("mainBtn").addEventListener("click",startGame,{once:true});
+  }
+  function loop(now) {
+    if(mode!=="play")return;
+    const dt=Math.min((now-lastTime)/16.667,2);lastTime=now;tick+=dt;
+    speed=5+Math.min(tick/850,5);
+    ctx.save();drawBackground(dt);
+    player.x+=(lanes[player.lane]-player.x)*Math.min(.35*dt,1);
+    if(player.jump>0){player.jump+=player.vy*dt;player.vy+=.7*dt;if(player.jump>0){player.jump=0;player.vy=0;}}
+    if(player.slide>0)player.slide=Math.max(0,player.slide-dt);
+    spawn+=dt;if(spawn>Math.max(23,47-speed*2.1)){spawn=0;addObject();}
+    for(const o of objects){
+      o.y+=speed*dt;o.spin+=.02*dt;drawObject(o);
+      if(!o.hit && Math.abs(o.y-player.y)<35 && o.lane===player.lane){
+        o.hit=true;
+        if(o.type==="shard"){score+=25;burst(lanes[o.lane],o.y,"#65f4d5",12);}
+        else {
+          const safe=o.type==="block"?player.jump>12:o.type==="gate"?player.slide>5:player.jump>12||player.slide>5;
+          if(!safe){lives--;player.flash=14;burst(lanes[o.lane],o.y,"#ff638f",22);}
+          else {score+=5;burst(lanes[o.lane],o.y,"#7ca7ff",8);}
+        }
+        updateHud();
+      }
+    }
+    objects=objects.filter(o=>!o.hit&&o.y<H+80);
+    for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;ctx.globalAlpha=Math.max(0,p.life/30);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3);}
+    ctx.globalAlpha=1;sparks=sparks.filter(p=>p.life>0);
+    drawPlayer();ctx.fillStyle="#aebddc";ctx.font="800 11px system-ui";ctx.fillText("VANTA // RUN SECTOR",22,27);
+    ctx.fillStyle="#65f4d5";ctx.fillText("SPEED "+speed.toFixed(1),22,45);ctx.restore();
+    if(lives<=0){endGame();return;}
+    raf=requestAnimationFrame(loop);
+  }
+  $("mainBtn").addEventListener("click",startGame);
+  document.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(b)action(b.dataset.action);});
+  document.addEventListener("keydown",e=>{
+    const k=e.key.toLowerCase();
+    if(["arrowleft","arrowright","arrowup","arrowdown"," "].includes(k))e.preventDefault();
+    if(k==="arrowleft"||k==="a")action("left");
+    if(k==="arrowright"||k==="d")action("right");
+    if(k==="arrowup"||k==="w"||k===" ")action("jump");
+    if(k==="arrowdown"||k==="s")action("slide");
+    if(k==="enter"&&mode!=="play")startGame();
+  });
+  drawBackground(1);drawPlayer();updateHud();
+})();
+</script>
+</body>
+</html>
